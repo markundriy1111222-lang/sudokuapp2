@@ -2,6 +2,11 @@
   let libsLoaded = false;
   let worker = null;
 
+  function updateStatus(msg) {
+    const el = document.getElementById('status');
+    if (el) el.textContent = msg;
+  }
+
   function loadScript(src) {
     return new Promise((resolve, reject) => {
       if (document.querySelector('script[src="' + src + '"]')) {
@@ -12,7 +17,7 @@
       s.src = src;
       s.async = true;
       s.onload = resolve;
-      s.onerror = () => reject(new Error('Ошибка загрузки скрипта: ' + src));
+      s.onerror = () => reject(new Error('Ошибка загрузки: ' + src));
       document.head.appendChild(s);
     });
   }
@@ -20,15 +25,17 @@
   async function ensureLibs() {
     if (libsLoaded && worker) return;
 
-    const opencvUrl = 'https://opencv.org' + '4.x/opencv.js';
-    const tesseractUrl = 'https://jsdelivr.net' + 'tesseract.js@5/dist/tesseract.min.js';
+    updateStatus('1/3: Скачиваю OpenCV и Tesseract...');
+
+    const host = 'https://' + 'cdn.jsdelivr.net' + '/npm/';
+    const opencvUrl = host + '@techstark/opencv-js@4.9.0-release.3/dist/opencv.js';
+    const tesseractUrl = host + 'tesseract.js@5/dist/tesseract.min.js';
 
     await Promise.all([
       loadScript(opencvUrl),
       loadScript(tesseractUrl)
     ]);
 
-    // Ждем полную готовность WebAssembly внутри OpenCV
     await new Promise((resolve) => {
       if (typeof cv !== 'undefined' && cv.Mat) {
         resolve();
@@ -42,6 +49,7 @@
       }
     });
 
+    updateStatus('1/3: Запускаю распознаватель цифр...');
     worker = await Tesseract.createWorker('eng');
     await worker.setParameters({
       tessedit_char_whitelist: '123456789',
@@ -56,10 +64,10 @@
     const sums = pts.map((p) => p.x + p.y);
     const diffs = pts.map((p) => p.y - p.x);
 
-    rect[0] = pts[sums.indexOf(Math.min(...sums))]; // top-left
-    rect[2] = pts[sums.indexOf(Math.max(...sums))]; // bottom-right
-    rect[1] = pts[diffs.indexOf(Math.min(...diffs))]; // top-right
-    rect[3] = pts[diffs.indexOf(Math.max(...diffs))]; // bottom-left
+    rect[0] = pts[sums.indexOf(Math.min(...sums))];
+    rect[2] = pts[sums.indexOf(Math.max(...sums))];
+    rect[1] = pts[diffs.indexOf(Math.min(...diffs))];
+    rect[3] = pts[diffs.indexOf(Math.max(...diffs))];
     return rect;
   }
 
@@ -72,7 +80,6 @@
     cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
     cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
 
-    // Адаптивное выравнивание освещения под серую газетную бумагу и тени
     cv.adaptiveThreshold(
       blur,
       thresh,
@@ -83,7 +90,6 @@
       7
     );
 
-    // Склеиваем возможные разрывы в линиях рамки
     const kernel = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
     cv.morphologyEx(thresh, closed, cv.MORPH_CLOSE, kernel);
     kernel.delete();
@@ -100,7 +106,6 @@
       const cnt = contours.get(i);
       const area = cv.contourArea(cnt);
 
-      // Ищем главный большой квадрат (от 12% площади фото), игнорируя мелкие ответы снизу
       if (area > imgArea * 0.12 && area > maxArea) {
         const peri = cv.arcLength(cnt, true);
         const approx = new cv.Mat();
@@ -116,7 +121,7 @@
       cnt.delete();
     }
 
-    const size = 900; // 100x100 px на каждую из 81 клетки
+    const size = 720;
     const warped = new cv.Mat();
 
     if (bestQuad) {
@@ -153,7 +158,6 @@
       cv.resize(gray, warped, new cv.Size(size, size));
     }
 
-    // Финальная бинаризация всей выровненной доски
     const cleanBoard = new cv.Mat();
     const warpedBlur = new cv.Mat();
     cv.GaussianBlur(warped, warpedBlur, new cv.Size(3, 3), 0);
@@ -163,8 +167,8 @@
       255,
       cv.ADAPTIVE_THRESH_GAUSSIAN_C,
       cv.THRESH_BINARY_INV,
-      31,
-      15
+      27,
+      13
     );
 
     gray.delete();
@@ -180,7 +184,6 @@
   }
 
   function extractCleanDigitCanvas(cellBin) {
-    // Обрезаем 16% с каждого края, чтобы отсечь линии сетки
     const margin = Math.floor(cellBin.rows * 0.16);
     const innerRect = new cv.Rect(
       margin,
@@ -239,22 +242,21 @@
     const invertedDigit = new cv.Mat();
     cv.bitwise_not(digitRoi, invertedDigit);
 
-    // Рисуем черную цифру по центру чистого белого квадрата 64x64
     const canvas = document.createElement('canvas');
-    canvas.width = 64;
-    canvas.height = 64;
+    canvas.width = 48;
+    canvas.height = 48;
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillRect(0, 0, 48, 48);
 
     const tempCanvas = document.createElement('canvas');
     cv.imshow(tempCanvas, invertedDigit);
 
-    const scale = Math.min(42 / bestRect.width, 42 / bestRect.height);
+    const scale = Math.min(32 / bestRect.width, 32 / bestRect.height);
     const drawW = bestRect.width * scale;
     const drawH = bestRect.height * scale;
-    const offsetX = (64 - drawW) / 2;
-    const offsetY = (64 - drawH) / 2;
+    const offsetX = (48 - drawW) / 2;
+    const offsetY = (48 - drawH) / 2;
 
     ctx.drawImage(tempCanvas, offsetX, offsetY, drawW, drawH);
 
@@ -270,8 +272,11 @@
   async function recognizeSudokuFromImage(imgElement) {
     await ensureLibs();
 
+    updateStatus('2/3: Выравниваю сетку с фото...');
+    await new Promise((r) => setTimeout(r, 20));
+
     const prepCanvas = document.createElement('canvas');
-    const maxDim = 1200;
+    const maxDim = 900;
     let w = imgElement.naturalWidth || imgElement.width;
     let h = imgElement.naturalHeight || imgElement.height;
     if (w > maxDim || h > maxDim) {
@@ -287,8 +292,8 @@
     const cleanBoard = findGridAndWarp(src);
     src.delete();
 
-    const board = Array.from({ length: 9 }, () => Array(9).fill(0));
-    const cellSize = 100;
+    const tasks = [];
+    const cellSize = 80;
 
     for (let r = 0; r < 9; r++) {
       for (let c = 0; c < 9; c++) {
@@ -298,18 +303,27 @@
         cellMat.delete();
 
         if (digitCanvas) {
-          const { data } = await worker.recognize(digitCanvas);
-          const cleanText = (data.text || '').replace(/[^1-9]/g, '');
-          const confidence = data.confidence || 0;
-
-          if (cleanText.length === 1 && confidence >= 50) {
-            board[r][c] = parseInt(cleanText, 10);
-          }
+          tasks.push({ r, c, canvas: digitCanvas });
         }
       }
     }
 
     cleanBoard.delete();
+
+    const board = Array.from({ length: 9 }, () => Array(9).fill(0));
+
+    for (let i = 0; i < tasks.length; i++) {
+      updateStatus(`3/3: Читаю цифру ${i + 1} из ${tasks.length}...`);
+      const { r, c, canvas } = tasks[i];
+      const { data } = await worker.recognize(canvas);
+      const cleanText = (data.text || '').replace(/[^1-9]/g, '');
+      const confidence = data.confidence || 0;
+
+      if (cleanText.length === 1 && confidence >= 50) {
+        board[r][c] = parseInt(cleanText, 10);
+      }
+    }
+
     return board;
   }
 
