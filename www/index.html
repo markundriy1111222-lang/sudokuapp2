@@ -2,10 +2,329 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sudoku</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Sudoku Solver</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: #121214;
+      color: #f4f4f5;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 100vh;
+      padding: 16px 12px 24px;
+      user-select: none;
+    }
+
+    header {
+      width: 100%;
+      max-width: 420px;
+      text-align: center;
+    }
+
+    h1 {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      color: #e4e4e7;
+    }
+
+    #status {
+      margin-top: 6px;
+      font-size: 13px;
+      min-height: 18px;
+      color: #a1a1aa;
+    }
+
+    #status.error { color: #f87171; }
+    #status.success { color: #4ade80; }
+
+    .board-wrap {
+      width: 100%;
+      max-width: 420px;
+      aspect-ratio: 1 / 1;
+      background-color: #27272a;
+      border: 2px solid #71717a;
+      border-radius: 8px;
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      grid-template-rows: repeat(9, 1fr);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+
+    .cell {
+      background-color: #18181b;
+      border-right: 1px solid #2e2e32;
+      border-bottom: 1px solid #2e2e32;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(18px, 5.5vw, 24px);
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.1s;
+    }
+
+    /* Жирные границы блоков 3x3 */
+    .cell:nth-child(3n) { border-right: 2px solid #71717a; }
+    .cell:nth-child(9n) { border-right: none; }
+    .cell:nth-child(n+19):nth-child(-n+27),
+    .cell:nth-child(n+46):nth-child(-n+54) {
+      border-bottom: 2px solid #71717a;
+    }
+    .cell:nth-child(n+73) { border-bottom: none; }
+
+    /* Подсветка клеток */
+    .cell.related { background-color: #222226; }
+    .cell.same-num { background-color: #2e3440; }
+    .cell.selected { background-color: #2563eb !important; color: #ffffff !important; }
+
+    /* Цвета цифр */
+    .cell.given { color: #f4f4f5; }
+    .cell.solved { color: #38bdf8; font-weight: 500; }
+
+    .controls {
+      width: 100%;
+      max-width: 420px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .numpad {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+    }
+
+    .btn {
+      background-color: #27272a;
+      color: #f4f4f5;
+      border: 1px solid #3f3f46;
+      border-radius: 10px;
+      padding: 12px 0;
+      font-size: 18px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn:active {
+      background-color: #3f3f46;
+      transform: scale(0.97);
+    }
+
+    .btn-erase {
+      color: #f87171;
+      font-size: 15px;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1.4fr;
+      gap: 8px;
+    }
+
+    .btn-action {
+      font-size: 14px;
+      padding: 13px 6px;
+    }
+
+    .btn-solve {
+      background-color: #2563eb;
+      border-color: #3b82f6;
+      color: #fff;
+    }
+
+    .btn-solve:active {
+      background-color: #1d4ed8;
+    }
+
+    #photo-input {
+      display: none;
+    }
+  </style>
 </head>
-<body style="background:#121212; color:#fff; font-family:sans-serif; text-align:center; padding-top:50px;">
-  <h1>Сборка работает!</h1>
+<body>
+
+  <header>
+    <h1>SUDOKU SOLVER</h1>
+    <div id="status">Выберите клетку и введите цифры</div>
+  </header>
+
+  <div class="board-wrap" id="board"></div>
+
+  <div class="controls">
+    <div class="numpad" id="numpad">
+      <button class="btn" data-num="1">1</button>
+      <button class="btn" data-num="2">2</button>
+      <button class="btn" data-num="3">3</button>
+      <button class="btn" data-num="4">4</button>
+      <button class="btn" data-num="5">5</button>
+      <button class="btn" data-num="6">6</button>
+      <button class="btn" data-num="7">7</button>
+      <button class="btn" data-num="8">8</button>
+      <button class="btn" data-num="9">9</button>
+      <button class="btn btn-erase" data-num="0">Стереть</button>
+    </div>
+
+    <div class="actions">
+      <button class="btn btn-action" id="btn-clear">Очистить</button>
+      <button class="btn btn-action" id="btn-photo">Фото</button>
+      <button class="btn btn-action btn-solve" id="btn-solve">Решить</button>
+    </div>
+    <input type="file" id="photo-input" accept="image/*">
+  </div>
+
+  <script src="solver.js"></script>
+  <script src="vision.js"></script>
+  <script>
+    const boardEl = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+    const photoInput = document.getElementById('photo-input');
+
+    // Состояние доски: 0 - пусто, цифры - значения
+    let grid = Array.from({ length: 9 }, () => Array(9).fill(0));
+    // Флаг исходных цифр (введенных вручную или с фото)
+    let isGiven = Array.from({ length: 9 }, () => Array(9).fill(false));
+    let selected = { r: 0, c: 0 };
+
+    function setStatus(text, type = '') {
+      statusEl.textContent = text;
+      statusEl.className = type;
+    }
+
+    function renderBoard() {
+      boardEl.innerHTML = '';
+      const selVal = grid[selected.r][selected.c];
+
+      for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+          const cell = document.createElement('div');
+          cell.className = 'cell';
+
+          const val = grid[r][c];
+          if (val !== 0) {
+            cell.textContent = val;
+            cell.classList.add(isGiven[r][c] ? 'given' : 'solved');
+          }
+
+          if (r === selected.r && c === selected.c) {
+            cell.classList.add('selected');
+          } else if (
+            r === selected.r ||
+            c === selected.c ||
+            (Math.floor(r / 3) === Math.floor(selected.r / 3) &&
+              Math.floor(c / 3) === Math.floor(selected.c / 3))
+          ) {
+            cell.classList.add('related');
+          }
+
+          if (selVal !== 0 && val === selVal && !(r === selected.r && c === selected.c)) {
+            cell.classList.add('same-num');
+          }
+
+          cell.addEventListener('click', () => {
+            selected = { r, c };
+            renderBoard();
+          });
+
+          boardEl.appendChild(cell);
+        }
+      }
+    }
+
+    document.getElementById('numpad').addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const num = parseInt(btn.dataset.num, 10);
+      const { r, c } = selected;
+
+      grid[r][c] = num;
+      isGiven[r][c] = num !== 0;
+      setStatus('');
+      renderBoard();
+    });
+
+    document.getElementById('btn-clear').addEventListener('click', () => {
+      grid = Array.from({ length: 9 }, () => Array(9).fill(0));
+      isGiven = Array.from({ length: 9 }, () => Array(9).fill(false));
+      setStatus('Поле очищено');
+      renderBoard();
+    });
+
+    document.getElementById('btn-solve').addEventListener('click', () => {
+      if (!window.SudokuSolver) {
+        setStatus('Ошибка: solver.js не загружен', 'error');
+        return;
+      }
+
+      // Оставляем только исходные цифры перед решением
+      const inputBoard = grid.map((row, r) =>
+        row.map((val, c) => (isGiven[r][c] ? val : 0))
+      );
+
+      if (!window.SudokuSolver.isValidBoard(inputBoard)) {
+        setStatus('Ошибка: есть повторяющиеся цифры!', 'error');
+        return;
+      }
+
+      const t0 = performance.now();
+      const solved = window.SudokuSolver.solveSudoku(inputBoard);
+      const t1 = performance.now();
+
+      if (!solved) {
+        setStatus('Решения не существует', 'error');
+        return;
+      }
+
+      grid = solved;
+      renderBoard();
+      setStatus(`Решено за ${(t1 - t0).toFixed(1)} мс`, 'success');
+    });
+
+    document.getElementById('btn-photo').addEventListener('click', () => {
+      if (!window.SudokuVision) {
+        setStatus('Модуль фото (vision.js) пока не подключен', 'error');
+        return;
+      }
+      photoInput.click();
+    });
+
+    photoInput.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file || !window.SudokuVision) return;
+
+      setStatus('Распознаю сетку и цифры...');
+      const img = new Image();
+      img.onload = async () => {
+        try {
+          const detected = await window.SudokuVision.recognizeSudokuFromImage(img);
+          grid = detected;
+          isGiven = detected.map(row => row.map(val => val !== 0));
+          renderBoard();
+          setStatus('Фото распознано! Проверьте цифры', 'success');
+        } catch (err) {
+          setStatus('Не удалось распознать фото', 'error');
+        }
+        photoInput.value = '';
+      };
+      img.src = URL.createObjectURL(file);
+    });
+
+    renderBoard();
+  </script>
 </body>
 </html>
