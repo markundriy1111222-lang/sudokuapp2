@@ -2,9 +2,12 @@
   let libsLoaded = false;
   let worker = null;
 
-  function updateStatus(msg) {
+  function updateStatus(msg, type) {
     const el = document.getElementById('status');
-    if (el) el.textContent = msg;
+    if (el) {
+      el.textContent = msg;
+      el.className = type || '';
+    }
   }
 
   function loadScript(src) {
@@ -17,7 +20,7 @@
       s.src = src;
       s.async = true;
       s.onload = resolve;
-      s.onerror = () => reject(new Error('Ошибка загрузки: ' + src));
+      s.onerror = () => reject(new Error('Ошибка сети при загрузке библиотек'));
       document.head.appendChild(s);
     });
   }
@@ -25,7 +28,7 @@
   async function ensureLibs() {
     if (libsLoaded && worker) return;
 
-    updateStatus('1/3: Скачиваю OpenCV и Tesseract...');
+    updateStatus('1/3: Скачиваю движок зрения (один раз)...');
 
     const host = 'https://' + 'cdn.jsdelivr.net' + '/npm/';
     const opencvUrl = host + '@techstark/opencv-js@4.9.0-release.3/dist/opencv.js';
@@ -49,7 +52,7 @@
       }
     });
 
-    updateStatus('1/3: Запускаю распознаватель цифр...');
+    updateStatus('1/3: Запускаю нейросеть...');
     worker = await Tesseract.createWorker('eng');
     await worker.setParameters({
       tessedit_char_whitelist: '123456789',
@@ -167,8 +170,8 @@
       255,
       cv.ADAPTIVE_THRESH_GAUSSIAN_C,
       cv.THRESH_BINARY_INV,
-      27,
-      13
+      35,
+      12
     );
 
     gray.delete();
@@ -184,7 +187,8 @@
   }
 
   function extractCleanDigitCanvas(cellBin) {
-    const margin = Math.floor(cellBin.rows * 0.16);
+    // Отступ 9%, чтобы захватывать цифры даже если сетка чуть съехала
+    const margin = Math.floor(cellBin.rows * 0.09);
     const innerRect = new cv.Rect(
       margin,
       margin,
@@ -211,18 +215,18 @@
       const cy = rect.y + rect.height / 2;
 
       const validSize =
-        area > cellArea * 0.035 &&
-        area < cellArea * 0.75 &&
-        rect.height >= h * 0.30 &&
-        rect.height <= h * 0.88 &&
-        rect.width >= w * 0.12 &&
-        rect.width <= w * 0.80;
+        area > cellArea * 0.02 &&
+        area < cellArea * 0.85 &&
+        rect.height >= h * 0.22 &&
+        rect.height <= h * 0.94 &&
+        rect.width >= w * 0.07 &&
+        rect.width <= w * 0.88;
 
       const nearCenter =
-        cx > w * 0.22 &&
-        cx < w * 0.78 &&
-        cy > h * 0.22 &&
-        cy < h * 0.78;
+        cx > w * 0.12 &&
+        cx < w * 0.88 &&
+        cy > h * 0.12 &&
+        cy < h * 0.88;
 
       if (validSize && nearCenter && area > maxArea) {
         maxArea = area;
@@ -252,7 +256,7 @@
     const tempCanvas = document.createElement('canvas');
     cv.imshow(tempCanvas, invertedDigit);
 
-    const scale = Math.min(32 / bestRect.width, 32 / bestRect.height);
+    const scale = Math.min(34 / bestRect.width, 34 / bestRect.height);
     const drawW = bestRect.width * scale;
     const drawH = bestRect.height * scale;
     const offsetX = (48 - drawW) / 2;
@@ -272,7 +276,7 @@
   async function recognizeSudokuFromImage(imgElement) {
     await ensureLibs();
 
-    updateStatus('2/3: Выравниваю сетку с фото...');
+    updateStatus('2/3: Выравниваю сетку...');
     await new Promise((r) => setTimeout(r, 20));
 
     const prepCanvas = document.createElement('canvas');
@@ -319,7 +323,7 @@
       const cleanText = (data.text || '').replace(/[^1-9]/g, '');
       const confidence = data.confidence || 0;
 
-      if (cleanText.length === 1 && confidence >= 50) {
+      if (cleanText.length === 1 && confidence >= 20) {
         board[r][c] = parseInt(cleanText, 10);
       }
     }
