@@ -87,6 +87,7 @@
     /* Подсветка клеток */
     .cell.related { background-color: #222226; }
     .cell.same-num { background-color: #2e3440; }
+    .cell.conflict { background-color: #451a1a !important; color: #fca5a5 !important; }
     .cell.selected { background-color: #2563eb !important; color: #ffffff !important; }
 
     /* Цвета цифр */
@@ -161,7 +162,7 @@
 
   <header>
     <h1>SUDOKU SOLVER</h1>
-    <div id="status">Выберите клетку и введите цифры</div>
+    <div id="status">Загрузите фото или введите цифры вручную</div>
   </header>
 
   <div class="board-wrap" id="board"></div>
@@ -195,15 +196,43 @@
     const statusEl = document.getElementById('status');
     const photoInput = document.getElementById('photo-input');
 
-    // Состояние доски: 0 - пусто, цифры - значения
     let grid = Array.from({ length: 9 }, () => Array(9).fill(0));
-    // Флаг исходных цифр (введенных вручную или с фото)
     let isGiven = Array.from({ length: 9 }, () => Array(9).fill(false));
     let selected = { r: 0, c: 0 };
+    let isSolvedState = false;
 
     function setStatus(text, type = '') {
       statusEl.textContent = text;
       statusEl.className = type;
+    }
+
+    function hasConflict(r, c) {
+      const val = grid[r][c];
+      if (val === 0) return false;
+
+      for (let i = 0; i < 9; i++) {
+        if (i !== c && grid[r][i] === val) return true;
+        if (i !== r && grid[i][c] === val) return true;
+      }
+
+      const sr = Math.floor(r / 3) * 3;
+      const sc = Math.floor(c / 3) * 3;
+      for (let rr = sr; rr < sr + 3; rr++) {
+        for (let cc = sc; cc < sc + 3; cc++) {
+          if ((rr !== r || cc !== c) && grid[rr][cc] === val) return true;
+        }
+      }
+      return false;
+    }
+
+    function clearSolvedCells() {
+      if (!isSolvedState) return;
+      for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+          if (!isGiven[r][c]) grid[r][c] = 0;
+        }
+      }
+      isSolvedState = false;
     }
 
     function renderBoard() {
@@ -219,6 +248,9 @@
           if (val !== 0) {
             cell.textContent = val;
             cell.classList.add(isGiven[r][c] ? 'given' : 'solved');
+            if (hasConflict(r, c)) {
+              cell.classList.add('conflict');
+            }
           }
 
           if (r === selected.r && c === selected.c) {
@@ -252,6 +284,7 @@
       const num = parseInt(btn.dataset.num, 10);
       const { r, c } = selected;
 
+      clearSolvedCells();
       grid[r][c] = num;
       isGiven[r][c] = num !== 0;
       setStatus('');
@@ -261,6 +294,7 @@
     document.getElementById('btn-clear').addEventListener('click', () => {
       grid = Array.from({ length: 9 }, () => Array(9).fill(0));
       isGiven = Array.from({ length: 9 }, () => Array(9).fill(false));
+      isSolvedState = false;
       setStatus('Поле очищено');
       renderBoard();
     });
@@ -271,13 +305,12 @@
         return;
       }
 
-      // Оставляем только исходные цифры перед решением
       const inputBoard = grid.map((row, r) =>
         row.map((val, c) => (isGiven[r][c] ? val : 0))
       );
 
       if (!window.SudokuSolver.isValidBoard(inputBoard)) {
-        setStatus('Ошибка: есть повторяющиеся цифры!', 'error');
+        setStatus('Исправьте красные клетки с дублями!', 'error');
         return;
       }
 
@@ -286,18 +319,19 @@
       const t1 = performance.now();
 
       if (!solved) {
-        setStatus('Решения не существует', 'error');
+        setStatus('Решения нет — проверьте цифры с фото', 'error');
         return;
       }
 
       grid = solved;
+      isSolvedState = true;
       renderBoard();
       setStatus(`Решено за ${(t1 - t0).toFixed(1)} мс`, 'success');
     });
 
     document.getElementById('btn-photo').addEventListener('click', () => {
       if (!window.SudokuVision) {
-        setStatus('Модуль фото (vision.js) пока не подключен', 'error');
+        setStatus('Модуль фото (vision.js) не найден', 'error');
         return;
       }
       photoInput.click();
@@ -314,8 +348,9 @@
           const detected = await window.SudokuVision.recognizeSudokuFromImage(img);
           grid = detected;
           isGiven = detected.map(row => row.map(val => val !== 0));
+          isSolvedState = false;
           renderBoard();
-          setStatus('Фото распознано! Проверьте цифры', 'success');
+          setStatus('Готово! Поправьте цифры вручную, если нужно', 'success');
         } catch (err) {
           setStatus('Не удалось распознать фото', 'error');
         }
