@@ -21,7 +21,7 @@
       align-items: center;
       justify-content: space-between;
       min-height: 100vh;
-      padding: 16px 12px 24px;
+      padding: 38px 12px 24px;
       user-select: none;
     }
 
@@ -32,7 +32,7 @@
     }
 
     h1 {
-      font-size: 20px;
+      font-size: 19px;
       font-weight: 700;
       letter-spacing: 0.5px;
       color: #e4e4e7;
@@ -72,10 +72,8 @@
       font-size: clamp(18px, 5.5vw, 24px);
       font-weight: 600;
       cursor: pointer;
-      transition: background-color 0.1s;
     }
 
-    /* Жирные границы блоков 3x3 */
     .cell:nth-child(3n) { border-right: 2px solid #71717a; }
     .cell:nth-child(9n) { border-right: none; }
     .cell:nth-child(n+19):nth-child(-n+27),
@@ -84,13 +82,11 @@
     }
     .cell:nth-child(n+73) { border-bottom: none; }
 
-    /* Подсветка клеток */
     .cell.related { background-color: #222226; }
     .cell.same-num { background-color: #2e3440; }
     .cell.conflict { background-color: #451a1a !important; color: #fca5a5 !important; }
     .cell.selected { background-color: #2563eb !important; color: #ffffff !important; }
 
-    /* Цвета цифр */
     .cell.given { color: #f4f4f5; }
     .cell.solved { color: #38bdf8; font-weight: 500; }
 
@@ -162,7 +158,7 @@
 
   <header>
     <h1>SUDOKU SOLVER</h1>
-    <div id="status">Загрузите фото или введите цифры вручную</div>
+    <div id="status">Загрузите фото или введите цифры</div>
   </header>
 
   <div class="board-wrap" id="board"></div>
@@ -301,7 +297,7 @@
 
     document.getElementById('btn-solve').addEventListener('click', () => {
       if (!window.SudokuSolver) {
-        setStatus('Ошибка: solver.js не загружен', 'error');
+        setStatus('Ошибка: solver.js не найден', 'error');
         return;
       }
 
@@ -319,7 +315,7 @@
       const t1 = performance.now();
 
       if (!solved) {
-        setStatus('Решения нет — проверьте цифры с фото', 'error');
+        setStatus('Решения нет — проверьте цифры', 'error');
         return;
       }
 
@@ -331,7 +327,7 @@
 
     document.getElementById('btn-photo').addEventListener('click', () => {
       if (!window.SudokuVision) {
-        setStatus('Модуль фото (vision.js) не найден', 'error');
+        setStatus('Модуль фото не загружен', 'error');
         return;
       }
       photoInput.click();
@@ -341,7 +337,7 @@
       const file = e.target.files[0];
       if (!file || !window.SudokuVision) return;
 
-      setStatus('Распознаю сетку и цифры...');
+      setStatus('Загружаю фото...');
       const img = new Image();
       img.onload = async () => {
         try {
@@ -350,9 +346,11 @@
           isGiven = detected.map(row => row.map(val => val !== 0));
           isSolvedState = false;
           renderBoard();
-          setStatus('Готово! Поправьте цифры вручную, если нужно', 'success');
+
+          const count = detected.flat().filter(n => n !== 0).length;
+          setStatus(`Найдено цифр: ${count}. Поправьте если нужно`, 'success');
         } catch (err) {
-          setStatus('Не удалось распознать фото', 'error');
+          setStatus('Ошибка: ' + (err.message || 'не удалось прочитать'), 'error');
         }
         photoInput.value = '';
       };
